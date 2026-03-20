@@ -2,6 +2,8 @@
 using StressTestProject.DTOs;
 using StressTestProject.Interfaces;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography.Xml;
 using System.Text;
 using System.Text.Json;
@@ -18,11 +20,11 @@ namespace StressTestProject.Services
         private readonly IAuthService _authService;
         private readonly IHelperMethods _helperMethods;
 
-        public PaymentService(HttpClient httpClient, ILogger<AccountService> logger, IOptions<ClientSettings> options, IAuthService authService, IOptions<JsonSettings> settingsJson, IHelperMethods helperMethods)
+        public PaymentService(HttpClient httpClient, ILogger<AccountService> logger, IOptions<ClientSettings> settings, IAuthService authService, IOptions<JsonSettings> settingsJson, IHelperMethods helperMethods)
         {
             _httpClient = httpClient;
             _logger = logger;
-            _settings = options.Value;
+            _settings = settings.Value;
             _authService = authService;
             _settingsJson = settingsJson.Value;
             _helperMethods = helperMethods;
@@ -266,6 +268,8 @@ namespace StressTestProject.Services
             if (payload != null)
             {
                 request.Content = JsonContent.Create(payload, options: jsonOptions);
+                var signature = await _helperMethods.CreateSignature(payload, jsonOptions);
+                request.Headers.Add("x-jws-signature", signature);
             }
 
             var response = await _httpClient.SendAsync(request);
@@ -275,7 +279,9 @@ namespace StressTestProject.Services
                 throw new Exception($"API Error {(int)response.StatusCode}: {errorBody}");
             }
             return response;
-
         }
+
+        
+
     }
 }

@@ -74,6 +74,8 @@ namespace StressTestProject.Services
             if (payload != null)
             {
                 request.Content = JsonContent.Create(payload, options: jsonOptions);
+                var signature = await _helperMethods.CreateSignature(payload, jsonOptions);
+                request.Headers.Add("x-jws-signature", signature);
             }
 
             var response = await _httpClient.SendAsync(request);

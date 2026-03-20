@@ -92,25 +92,9 @@ namespace StressTestProject.Services
         HttpMethod.Post,
         "api/sandbox/accounts/v1/account-requests");
 
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", clientToken);
-
-            request.Headers.Add("Ocp-Apim-Subscription-Key", _settings.AccountsSubscriptionKey
-                );
-            request.Headers.Add("x-ab-bank-id", _settings.UniqueAlphaBankId);
-
-            var jsonOptions = new JsonSerializerOptions
-            {
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-            };
-
             var accountRequest = JsonSerializer.Deserialize<AccountRequest>(_settingsJson.AccountsRequest);
 
-            request.Content = JsonContent.Create(accountRequest, options: jsonOptions);
-
-            var response = await _httpClient.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-
+            var response = await SendRequest(request, clientToken, _settings.AccountsSubscriptionKey, accountRequest);
             var accountRequestResponse = await _helperMethods.DeserializeResponse<AccountRequestResponse>(response);
 
             return accountRequestResponse.AccountRequestId;
@@ -122,27 +106,7 @@ namespace StressTestProject.Services
         HttpMethod.Post,
         $"api/sandbox/payments/v1/transfers/{type}");
 
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", clientToken);
-
-            request.Headers.Add("Ocp-Apim-Subscription-Key", _settings.PaymentsSubscriptionKey
-                );
-            request.Headers.Add("x-ab-bank-id", _settings.UniqueAlphaBankId);
-
-            var jsonOptions = new JsonSerializerOptions
-            {
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-            };
-
-            request.Content = JsonContent.Create(transfer, options: jsonOptions);
-
-            var response = await _httpClient.SendAsync(request);
-            //response.EnsureSuccessStatusCode();
-            if (!response.IsSuccessStatusCode)
-            {
-                var errorBody = await response.Content.ReadAsStringAsync();
-                throw new Exception($"API Error {(int)response.StatusCode}: {errorBody}");
-            }
+            var response = await SendRequest(request,clientToken,_settings.PaymentsSubscriptionKey, transfer);
 
             return await _helperMethods.DeserializeResponse<TransferRequestResponse>(response);
         }
@@ -152,23 +116,9 @@ namespace StressTestProject.Services
             using var request = new HttpRequestMessage(
         HttpMethod.Post,
         "api/sandbox/funds-confirmation/v1/funds-confirmation-requests");
-
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", clientToken);
-
-            request.Headers.Add("Ocp-Apim-Subscription-Key", _settings.FundsConfirmSubscriptionKey
-                );
-            request.Headers.Add("x-ab-bank-id", _settings.UniqueAlphaBankId);
-
             var fundsConfirmSubmit = JsonSerializer.Deserialize<FundsConfirmationRequest>(_settingsJson.FundsConfirm);
-            request.Content = JsonContent.Create(fundsConfirmSubmit);
 
-            var response = await _httpClient.SendAsync(request);
-            if (!response.IsSuccessStatusCode)
-            {
-                var errorBody = await response.Content.ReadAsStringAsync();
-                throw new Exception($"API Error {(int)response.StatusCode}: {errorBody}");
-            }
+            var response = await SendRequest(request, clientToken, _settings.FundsConfirmSubscriptionKey, fundsConfirmSubmit);
 
             return await _helperMethods.DeserializeResponse<FundsRequestResponse>(response);
         }
@@ -323,6 +273,35 @@ namespace StressTestProject.Services
                 FundRequest = request,
                 UserAccessToken = userAccessToken.AccessToken
             };
+        }
+
+        private async Task<HttpResponseMessage> SendRequest(HttpRequestMessage request, string token, string key,object payload = null)
+        {
+            request.Headers.Authorization =
+               new AuthenticationHeaderValue("Bearer", token);
+
+            request.Headers.Add("Ocp-Apim-Subscription-Key", key);
+            request.Headers.Add("x-ab-bank-id", _settings.UniqueAlphaBankId);
+
+            var jsonOptions = new JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+            };
+
+            if (payload != null)
+            {
+                request.Content = JsonContent.Create(payload, options: jsonOptions);
+                var signature = await _helperMethods.CreateSignature(payload, jsonOptions);
+                request.Headers.Add("x-jws-signature", signature);
+            }
+
+            var response = await _httpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync();
+                throw new Exception($"API Error {(int)response.StatusCode}: {errorBody}");
+            }
+            return response;
         }
 
     }
